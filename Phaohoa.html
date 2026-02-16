@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>Heart Love Firework</title>
+<style>
+body{margin:0;overflow:hidden;background:black}
+.hint{
+ position:fixed;top:20px;width:100%;text-align:center;
+ color:red;font-size:14px;font-family:Arial;opacity:.85;z-index:10
+}
+.fade{
+ position:fixed;inset:0;background:black;opacity:0;
+ pointer-events:none;transition:opacity 4s ease
+}
+.fade.show{opacity:1}
+</style>
+</head>
+<body>
+
+<div class="hint">Ấn 1 cái để xem pháo hoa nha vợ iuu – nhớ xem đến cuối nha 💖</div>
+<div class="fade" id="fade"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.152.2/build/three.min.js"></script>
+<script>
+/* ===== SCENE ===== */
+const scene=new THREE.Scene();
+scene.fog=new THREE.FogExp2(0x000000,0);
+
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,1000);
+camera.position.z=95;
+
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(devicePixelRatio);
+document.body.appendChild(renderer.domElement);
+
+addEventListener("resize",()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+
+scene.add(new THREE.AmbientLight(0xffffff,1));
+
+/* ===== AUDIO ===== */
+const sound=new Audio("tieng_ban_phao_hoa-www_tiengdong_com.mp3");
+sound.loop=true;
+sound.volume=1;
+
+function fadeAudio(audio,duration=4000){
+ const start=performance.now();
+ const v=audio.volume;
+ function step(t){
+  const p=Math.min((t-start)/duration,1);
+  audio.volume=v*(1-p);
+  if(p<1) requestAnimationFrame(step);
+  else audio.pause();
+ }
+ requestAnimationFrame(step);
+}
+
+/* ===== FIREWORK ===== */
+class Firework{
+ constructor(){
+  this.g=new THREE.Group();
+  this.p=[];
+  this.fadeOut=false;
+
+  const geo=new THREE.SphereGeometry(.25,6,6);
+  const COLORS=[0xff4d88,0xff7aa2,0xffc0cb,0xff9f43,0xffd966,0x66ffcc,0x66aaff,0xcc99ff];
+
+  for(let i=0;i<180;i++){
+   const m=new THREE.Mesh(
+    geo,
+    new THREE.MeshBasicMaterial({
+     color:COLORS[Math.random()*COLORS.length|0],
+     transparent:true
+    })
+   );
+   m.v=new THREE.Vector3(
+    (Math.random()-.5)*2.6,
+    (Math.random()-.5)*2.6,
+    (Math.random()-.5)*2.6
+   );
+   m.life=160+Math.random()*40;
+   this.g.add(m);
+   this.p.push(m);
+  }
+
+  this.g.position.set(
+   (Math.random()-.5)*60,
+   (Math.random()-.5)*35,
+   (Math.random()-.5)*30
+  );
+  scene.add(this.g);
+ }
+
+ update(){
+  this.p.forEach(o=>{
+   o.position.add(o.v);
+   o.v.y-=0.01;
+
+   if(this.fadeOut){
+    o.life-=3;
+    o.material.opacity*=0.97;
+   }else o.life--;
+
+   o.scale.multiplyScalar(.99);
+   o.material.color.offsetHSL(0.002,0,0);
+  });
+
+  this.p=this.p.filter(o=>o.life>0);
+  if(!this.p.length){
+   scene.remove(this.g);
+   return false;
+  }
+  return true;
+ }
+}
+
+/* ===== TEXT ===== */
+let loveText,lineIndex=0,charIndex=0,typingDone=false,pauseTimer=0;
+const lines=[
+ "chúc mừng năm mới bé iuu của anh",
+ "quà muộn của anh",
+ "anh iu bé nhìuu 💕"
+];
+
+function createText(){
+ const c=document.createElement("canvas");
+ c.width=2000;c.height=500;
+ const x=c.getContext("2d");
+
+ x.font="bold 92px Arial";
+ x.textAlign="center";
+ x.textBaseline="middle";
+ x.fillStyle="#ff99cc";
+ x.shadowColor="#ff3366";
+ x.shadowBlur=40;
+
+ const t=new THREE.CanvasTexture(c);
+ loveText=new THREE.Sprite(
+  new THREE.SpriteMaterial({map:t,transparent:true,opacity:0})
+ );
+ loveText.scale.set(95,32,1);
+ loveText.position.set(0,20,0);
+ scene.add(loveText);
+
+ loveText.update=()=>{
+  x.clearRect(0,0,c.width,c.height);
+
+  if(!typingDone){
+   if(charIndex<lines[lineIndex].length){
+    charIndex+=0.35;
+   }else{
+    pauseTimer++;
+    if(pauseTimer>120){
+     pauseTimer=0;
+     lineIndex++;
+     charIndex=0;
+     if(lineIndex>=lines.length) typingDone=true;
+    }
+   }
+  }
+
+  const rows=lines.slice(0,lineIndex);
+  if(lineIndex<lines.length)
+   rows.push(lines[lineIndex].slice(0,Math.floor(charIndex)));
+
+  rows.forEach((r,i)=>x.fillText(r,c.width/2,120+i*90));
+
+  loveText.material.opacity=Math.min(1,loveText.material.opacity+0.01);
+  t.needsUpdate=true;
+ };
+}
+
+/* ===== HEART ===== */
+class HeartExplosion{
+ constructor(){
+  this.p=[];
+  this.scale=0.95;
+  this.beatCount=0;
+  this.burst=false;
+  this.opacity=1;
+  this.appear=0;
+
+  const COLORS=[0xff4d88,0xff7aa2,0xffc0cb,0xff9f43,0xffd966,0x66ffcc,0x66aaff,0xcc99ff];
+
+  for(let i=0;i<420;i++){
+   const t=Math.random()*Math.PI*2;
+   const x=16*Math.sin(t)**3;
+   const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+
+   const m=new THREE.Mesh(
+    new THREE.SphereGeometry(.42,6,6),
+    new THREE.MeshBasicMaterial({
+     color:COLORS[Math.random()*COLORS.length|0],
+     transparent:true,
+     opacity:0
+    })
+   );
+   m.base=new THREE.Vector3(x*.045,y*.045,0);
+   m.v=m.base.clone().multiplyScalar(.35);
+   this.p.push(m);
+   scene.add(m);
+  }
+
+  createText();
+ }
+
+ update(){
+  if(this.appear<1){
+   this.appear+=0.02;
+   this.p.forEach(o=>{
+    o.material.opacity=this.appear;
+    o.position.copy(o.base.clone().multiplyScalar(this.appear));
+   });
+   return;
+  }
+
+  if(this.beatCount<120){
+   this.beatCount++;
+   this.scale=this.beatCount%40<20?1.02:0.95;
+   this.p.forEach(o=>{
+    o.position.copy(o.base.clone().multiplyScalar(this.scale));
+   });
+   return;
+  }
+
+  if(loveText && !typingDone) loveText.update();
+
+  if(typingDone){
+   this.opacity-=0.002;
+   this.p.forEach(o=>{
+    o.position.add(o.v);
+    o.material.opacity=this.opacity;
+   });
+   loveText.material.opacity=this.opacity;
+   scene.fog.density+=0.00005;
+
+   if(this.opacity<=0){
+    this.p.forEach(o=>scene.remove(o));
+    scene.remove(loveText);
+    document.getElementById("fade").classList.add("show");
+    this.done=true;
+   }
+  }
+ }
+}
+
+/* ===== FLOW ===== */
+let fw=[],heart,started=false;
+let fireDelay=400;
+
+function shootFirework(){
+ if(!started) return;
+ fw.push(new Firework());
+ fireDelay+=120;
+ if(fireDelay<2000) setTimeout(shootFirework,fireDelay);
+}
+
+addEventListener("pointerdown",()=>{
+ if(started) return;
+ started=true;
+ document.querySelector(".hint").innerText="";
+ sound.play();
+ shootFirework();
+
+ setTimeout(()=>fadeAudio(sound,4000),7000);
+
+ setTimeout(()=>{
+  fw.forEach(f=>f.fadeOut=true);
+ },8500);
+
+ setTimeout(()=>{
+  heart=new HeartExplosion();
+ },11500);
+},{once:true});
+
+/* ===== LOOP ===== */
+function animate(){
+ requestAnimationFrame(animate);
+ fw=fw.filter(f=>f.update());
+ if(heart&&!heart.done) heart.update();
+ camera.lookAt(0,0,0);
+ renderer.render(scene,camera);
+}
+animate();
+</script>
+</body>
+</html>
